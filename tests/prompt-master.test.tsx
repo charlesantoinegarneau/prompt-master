@@ -188,3 +188,59 @@ test('an empty box, or a failed rewrite, changes nothing', async ($, on) => {
   expect(fills).toBe(0)
   await band.unmount()
 })
+
+test('in a project thread, /prompt-master hands Claude the draft and the method', async ($, on) => {
+  const queued: string[] = []
+  on('session.receive', (_, e) => {
+    queued.push(e.text)
+
+    return { text: e.text }
+  })
+
+  await $.session.receive({
+    origin: { kind: 'projects-relay' },
+    text: '/prompt-master fix my code its broken',
+  })
+  expect(queued[0]?.startsWith('[Prompt Master mod]')).toBe(true)
+  expect(queued[0]).toContain(
+    '<rough_prompt>\nfix my code its broken\n</rough_prompt>',
+  )
+
+  // Bare: Claude asks for the draft, and no command line is left to refuse.
+  await $.session.receive({
+    origin: { kind: 'projects-relay' },
+    text: '/prompt-master',
+  })
+  expect(queued[1]).toContain('no rough prompt')
+  expect(queued[1]?.startsWith('/')).toBe(false)
+})
+
+test('any other relayed message, and another command, pass as they came', async ($, on) => {
+  const queued: string[] = []
+  on('session.receive', (_, e) => {
+    queued.push(e.text)
+
+    return { text: e.text }
+  })
+
+  for (const text of [
+    'can you also add a test?',
+    '/prompt-masterclass tips',
+    'about /prompt-master: how does it work?',
+  ]) {
+    await $.session.receive({ origin: { kind: 'projects-relay' }, text })
+  }
+
+  // A peer session's message is never the person's own command.
+  await $.session.receive({
+    origin: { kind: 'peer' },
+    text: '/prompt-master fix my code',
+  })
+
+  expect(queued).toEqual([
+    'can you also add a test?',
+    '/prompt-masterclass tips',
+    'about /prompt-master: how does it work?',
+    '/prompt-master fix my code',
+  ])
+})

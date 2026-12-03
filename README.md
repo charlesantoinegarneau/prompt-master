@@ -15,6 +15,17 @@ Un mod pour Claude qui réécrit ton prompt brouillon en un prompt plus clair, e
 
 Rien n'est jamais envoyé automatiquement. La réécriture passe par des appels au modèle de ta session, qui comptent dans ton utilisation. Là où aucun panneau ne peut s'afficher, le nouveau prompt va directement dans la zone de saisie, avec Undo.
 
+## Dans un fil de projet
+
+Un fil de projet n'a ni le bouton ni le panneau, et Claude n'y exécute aucune commande de mod (un message écrit dans un projet est refusé avec « isn't available to a relay participant », avant même que Claude le lise). Depuis la version 0.3.0, le mod s'y prend autrement :
+
+1. Tu écris `/prompt-master ton brouillon` dans le fil.
+2. Claude lit ton brouillon avec ce qu'il sait déjà du projet, et te pose jusqu'à 3 questions seulement si ça compte.
+3. Il répond dans le fil avec le prompt amélioré et une ligne sur ce qui a changé.
+4. Tu choisis : **Use this**, **Edit** ou **Keep mine**. Le travail commence seulement après ton choix.
+
+Le mod remplace le message `/prompt-master ...` qui ouvre un fil par ton brouillon et la méthode à suivre (`session.receive`). Le skill `prompt-master:prompt-master` (`skills/prompt-master/SKILL.md`) décrit la même méthode pour un `/prompt-master` écrit plus loin dans un fil.
+
 ## Installation
 
 Dans l'application de bureau : clique sur **+** à côté de la zone de saisie, puis **Plugins**, **Add marketplace** avec `charlesantoinegarneau/prompt-master`, puis **Add plugin**.
@@ -38,5 +49,6 @@ Réponds `y` pour ajouter le marketplace, puis choisis la portée (utilisateur, 
 - `.claude-plugin/plugin.json` : la fiche du mod
 - `.claude-plugin/marketplace.json` : rend ce dépôt installable
 - `hooks/register.tsx` : le code
+- `skills/prompt-master/SKILL.md` : la méthode que Claude suit dans un fil de projet
 - `types/index.d.ts` : les valeurs que le mod garde en mémoire
 - `tests/` : les tests (`claude plugin test .`)
