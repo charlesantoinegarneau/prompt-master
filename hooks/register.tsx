@@ -49,6 +49,34 @@ NOTE: <one line, in the user's language: what you changed and why>
 const NO_QUESTIONS =
   'Do not ask any question now: answer in Form B only. Use a [fill this in: ...] placeholder for anything still unknown.'
 
+// A project thread runs no mod command for a relayed message and draws no
+// band or pane: there, Claude does the rewrite in the thread itself.
+const TYPED = /^\s*\/prompt-master(?![\w:-])\s*([\s\S]*)$/
+
+const THREAD = `[Prompt Master mod] The person started this thread with /prompt-master and the rough prompt below. Prompt Master's button and panel are not drawn in a project thread, so do its job here, in the thread, before any other work. If the \`prompt-master:prompt-master\` skill is listed, load it and follow it. Otherwise:
+1. Do not carry out the rough prompt yet.
+2. Ask at most 3 short questions, one at a time, only where an answer would clearly change the rewrite and neither the rough prompt nor what you already know about the project gives it.
+3. Rewrite it into a better prompt: same language, same intent, their facts, names, numbers and links kept exactly, nothing invented, [fill this in: ...] for what is still unknown.
+4. Show the rewrite with one line on what changed, and let the person choose: use it, change it, or keep their own. Start the work only once they have chosen, on the prompt they chose.`
+
+const THREAD_EMPTY =
+  '[Prompt Master mod] The person typed /prompt-master with no rough prompt after it. Ask them, in one line, for the prompt they want improved.'
+
+/** What Claude reads in place of a relayed `/prompt-master draft`. */
+function threadBrief(text: string): string | undefined {
+  const typed = TYPED.exec(text)
+
+  if (!typed) {
+    return undefined
+  }
+
+  const rough = (typed[1] ?? '').trim()
+
+  return rough
+    ? `${THREAD}\n\n<rough_prompt>\n${rough}\n</rough_prompt>`
+    : THREAD_EMPTY
+}
+
 type Question = { text: string; options: string[] }
 type Reply =
   | { kind: 'questions'; questions: Question[] }
@@ -317,6 +345,14 @@ export const register: Register = on => {
   on('command.run', { command: 'prompt-master' }, async ($, e) => ({
     text: await run($, e.args.trim() || undefined),
   }))
+
+  // A message relayed from a project is refused as a mod command before
+  // Claude reads it: hand Claude the draft and the method instead.
+  on('session.receive', { origin: { kind: 'projects-relay' } }, ($, e, next) => {
+    const brief = threadBrief(e.text)
+
+    return next(brief === undefined ? e : { ...e, text: brief })
+  })
 
   // Once a prompt is sent, there is nothing left to undo.
   on('prompt.submit', async ($, e, next) => {

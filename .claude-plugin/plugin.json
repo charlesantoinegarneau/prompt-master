@@ -1,6 +1,6 @@
 {
   "name": "prompt-master",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Turns the rough prompt in the composer into a better one: asks what is missing, previews the rewrite, and never sends on its own",
   "types": "./types/index.d.ts"
 }
