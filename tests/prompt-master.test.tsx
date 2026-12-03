@@ -21,49 +21,156 @@ const BAND = {
   },
 } as const
 
-test('one press rewrites the draft in the box, and Undo puts it back', async ($, on) => {
+const PANE = {
+  plugin: 'prompt-master',
+  component: 'Pane',
+  requestId: 'prompt-master',
+  props: {
+    title: 'Prompt Master',
+    isFocused: false,
+    bodyColumns: 60,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 30 },
+    view: {},
+  },
+} as const
+
+const answered = (text: string) => ({
+  value: { isAnswered: true as const, text, usage: USAGE },
+})
+
+const REWRITE = 'PROMPT\nNOTE: Added the goal.\n---\nBetter prompt.'
+
+test('the rewrite waits in the pane: Use this fills the box, Undo puts the draft back', async ($, on) => {
   let box = 'fix my code its broken'
-  const asked: string[] = []
+  let opened = 0
   on('prompt.read', () => ({ value: { text: box, cursor: box.length } }))
   on('prompt.fill', (_, e) => {
     box = e.text
 
     return { isFilled: true, text: box, cursor: box.length }
   })
-  on('model.complete', (_, e) => {
-    asked.push(JSON.stringify(e))
+  on('model.complete', () => answered(REWRITE))
+  on('ui.open', () => {
+    opened += 1
 
-    return {
-      value: {
-        isAnswered: true as const,
-        text: '  Better prompt.  ',
-        usage: USAGE,
-      },
-    }
+    return { value: { isPlaced: true } }
   })
+  on('ui.close', () => ({ value: undefined }))
 
-  for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
+  for (const surface of ['terminal', 'desktop'] as const) {
     box = 'fix my code its broken'
-    const ui = await $.ui.mount({ ...BAND, surface })
-    await ui.press({ key: 'prompt-master' })
-    expect(box).toBe('Better prompt.')
-    expect(asked.at(-1)).toContain('fix my code its broken')
+    const band = await $.ui.mount({ ...BAND, surface })
+    await band.press({ key: 'prompt-master' })
 
-    await ui.press({ key: 'undo' })
+    // Nothing touched the draft yet: the person decides in the pane.
     expect(box).toBe('fix my code its broken')
-    await ui.unmount()
+
+    const pane = await $.ui.mount({ ...PANE, surface })
+    expect((await pane.find({ type: 'Text', text: /What changed/ }))?.text).toBe(
+      'What changed: Added the goal.',
+    )
+    await pane.press({ key: 'use' })
+    expect(box).toBe('Better prompt.')
+    await pane.unmount()
+
+    await band.press({ key: 'undo' })
+    expect(box).toBe('fix my code its broken')
+    await band.unmount()
   }
+
+  expect(opened).toBe(2)
 })
 
-test('an empty box asks the model nothing', async ($, on) => {
+test('Keep mine leaves the draft as typed', async ($, on) => {
+  let fills = 0
+  on('prompt.read', () => ({ value: { text: 'rough', cursor: 5 } }))
+  on('prompt.fill', (_, e) => {
+    fills += 1
+
+    return { isFilled: true, text: e.text, cursor: 0 }
+  })
+  on('model.complete', () => answered(REWRITE))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.close', () => ({ value: undefined }))
+
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'prompt-master' })
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await pane.press({ key: 'keep' })
+
+  expect(fills).toBe(0)
+  expect(await band.find({ type: 'Button', key: 'undo' })).toBeUndefined()
+  await pane.unmount()
+  await band.unmount()
+})
+
+test('questions are asked first, and the answers reach the rewrite', async ($, on) => {
+  const prompts: string[] = []
+  const asked: string[] = []
+  on('prompt.read', () => ({ value: { text: 'write a post', cursor: 0 } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('tool.call', (_, e) => {
+    asked.push(JSON.stringify(e))
+
+    return { result: { answers: { 'Who is it for?': 'Clients' } } }
+  })
+  on('model.complete', (_, e) => {
+    prompts.push(e.prompt)
+
+    return answered(
+      prompts.length === 1
+        ? 'QUESTIONS\nQ: Who is it for?\n- Clients\n- My team'
+        : REWRITE,
+    )
+  })
+
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'prompt-master' })
+
+  expect(asked.length).toBe(1)
+  expect(asked[0]).toContain('Skip')
+  expect(prompts.length).toBe(2)
+  expect(prompts[1]).toContain('Who is it for? -> Clients')
+  await band.unmount()
+})
+
+test('where no pane is drawn, the rewrite goes straight in the box', async ($, on) => {
+  let box = 'rough'
+  on('prompt.read', () => ({ value: { text: box, cursor: 5 } }))
+  on('prompt.fill', (_, e) => {
+    box = e.text
+
+    return { isFilled: true, text: box, cursor: 0 }
+  })
+  on('model.complete', () => answered(REWRITE))
+  on('ui.open', () => ({ value: { isPlaced: false, reason: 'no-surface' } }))
+  on('ui.close', () => ({ value: undefined }))
+
+  const band = await $.ui.mount({ ...BAND, surface: 'mobile' })
+  await band.press({ key: 'prompt-master' })
+
+  expect(box).toBe('Better prompt.')
+  expect((await band.find({ type: 'Button', key: 'undo' }))?.key).toBe('undo')
+  await band.unmount()
+})
+
+test('an empty box, or a failed rewrite, changes nothing', async ($, on) => {
+  let box = '   '
   let calls = 0
   let fills = 0
-  on('prompt.read', () => ({ value: { text: '   ', cursor: 0 } }))
+  on('prompt.read', () => ({ value: { text: box, cursor: 0 } }))
   on('ui.toast', () => ({ value: undefined }))
   on('model.complete', () => {
     calls += 1
 
-    return { value: { isAnswered: false as const, reason: 'empty-reply' as const, usage: USAGE } }
+    return {
+      value: {
+        isAnswered: false as const,
+        reason: 'empty-reply' as const,
+        usage: USAGE,
+      },
+    }
   })
   on('prompt.fill', (_, e) => {
     fills += 1
@@ -71,29 +178,13 @@ test('an empty box asks the model nothing', async ($, on) => {
     return { isFilled: true, text: e.text, cursor: 0 }
   })
 
-  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  await ui.press({ key: 'prompt-master' })
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'prompt-master' })
   expect(calls).toBe(0)
+
+  box = 'rough'
+  await band.press({ key: 'prompt-master' })
+  expect(calls).toBe(2)
   expect(fills).toBe(0)
-  await ui.unmount()
-})
-
-test('a failed rewrite leaves the draft as typed', async ($, on) => {
-  let fills = 0
-  on('prompt.read', () => ({ value: { text: 'rough', cursor: 5 } }))
-  on('ui.toast', () => ({ value: undefined }))
-  on('model.complete', () => ({
-    value: { isAnswered: false as const, reason: 'empty-reply' as const, usage: USAGE },
-  }))
-  on('prompt.fill', (_, e) => {
-    fills += 1
-
-    return { isFilled: true, text: e.text, cursor: 0 }
-  })
-
-  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  await ui.press({ key: 'prompt-master' })
-  expect(fills).toBe(0)
-  expect(await ui.find({ type: 'Button', key: 'undo' })).toBeUndefined()
-  await ui.unmount()
+  await band.unmount()
 })

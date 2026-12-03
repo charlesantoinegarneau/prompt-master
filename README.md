@@ -4,13 +4,16 @@ Un mod pour Claude qui réécrit ton prompt brouillon en un prompt plus clair, e
 
 ## Ce qu'il fait
 
-- Ajoute un bouton **✨ Prompt Master** dans la bande juste au-dessus de la zone de saisie.
-- Au clic, il lit le brouillon, le réécrit (même langue, même intention, rien d'inventé) et remplace le texte de la zone de saisie. Rien n'est envoyé : tu relis, tu ajustes, puis tu envoies toi-même.
-- Quand une information importante manque, il laisse un [espace entre crochets] à compléter plutôt que de deviner.
-- Un bouton **Undo** remet ton texte d'origine.
-- La commande `/prompt-master ton brouillon` fait la même chose au clavier.
+1. **Un bouton « ✦ Prompt Master »** dans la bande juste au-dessus de la zone de saisie. La commande `/prompt-master ton brouillon` fait la même chose au clavier.
+2. **Il pose des questions seulement si ça compte.** S'il manque une information importante (pour qui, quel résultat, quel format), il pose jusqu'à 3 questions courtes, une à la fois, avec des réponses à cliquer, un choix « Skip » et une réponse libre. Si ton brouillon est déjà clair, il n'en pose aucune.
+3. **Il réécrit sans rien inventer.** Même langue, même intention, tes propres mots quand ils fonctionnent. Une grosse demande est structurée (rôle, tâche, contexte, format, contrôle qualité), une petite reste courte. Ce qui est encore inconnu apparaît comme `[fill this in: ...]`.
+4. **Tu décides avant que ton texte soit touché.** Le nouveau prompt s'affiche dans un panneau, au-dessus de ton original, avec une ligne qui dit ce qui a changé et pourquoi.
+   - **Use this** : le met dans la zone de saisie. Tu peux encore le modifier, puis tu envoies toi-même.
+   - **Edit** : écris ce qu'il faut changer (« plus court », « ton plus formel ») et il réécrit.
+   - **Keep mine** : ferme le panneau, ton brouillon reste tel quel.
+5. **Undo** remet ton texte d'origine après un « Use this ».
 
-La réécriture passe par un appel au modèle de ta session, qui compte dans ton utilisation.
+Rien n'est jamais envoyé automatiquement. La réécriture passe par des appels au modèle de ta session, qui comptent dans ton utilisation. Là où aucun panneau ne peut s'afficher, le nouveau prompt va directement dans la zone de saisie, avec Undo.
 
 ## Installation
 

@@ -1,6 +1,6 @@
 {
   "name": "prompt-master",
-  "version": "0.1.0",
-  "description": "Rewrites the rough prompt in the composer into a clearer one, in one click, before you send it",
+  "version": "0.2.0",
+  "description": "Turns the rough prompt in the composer into a better one: asks what is missing, previews the rewrite, and never sends on its own",,
   "types": "./types/index.d.ts"
 }
